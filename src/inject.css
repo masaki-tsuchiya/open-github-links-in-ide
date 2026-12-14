@@ -41,3 +41,35 @@ td.blob-num .open-in-ide-icon {
 tr:not(:hover) td.blob-num .open-in-ide-icon {
   display: none;
 }
+
+/* new pull request experience: put the icon right after the file path of the header */
+.open-in-ide-icon-new-diff-header {
+  flex-shrink: 0;
+  margin-left: 4px;
+}
+
+/* new pull request experience: show the icon instead of the line number (the cell is position: relative) */
+td[data-diff-cell="line-number"] > .open-in-ide-icon-new-diff-line-number {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--diff-line-height, 20px);
+  justify-content: center;
+  /* let clicks around the icon reach GitHub (line selection, comment button) */
+  pointer-events: none;
+}
+
+td[data-diff-cell="line-number"] > .open-in-ide-icon-new-diff-line-number > img {
+  pointer-events: auto;
+}
+
+/* hide the line number text while the icon is shown */
+tr:hover > td.js-open-in-ide-icon-added[data-diff-cell="line-number"] {
+  color: transparent;
+}
+
+/* hide the icon when cursor doesn't hover over the row */
+tr:not(:hover) > td[data-diff-cell="line-number"] > .open-in-ide-icon-new-diff-line-number {
+  display: none;
+}

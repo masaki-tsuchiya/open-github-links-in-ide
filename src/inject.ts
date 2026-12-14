@@ -235,6 +235,82 @@ const run = async () => {
       })
     }
 
+    // ----------------------------------------------------------------
+    // files changed view in the new pull request experience (React UI)
+    // ----------------------------------------------------------------
+
+    if (OPTIONS.showIconOnFileBlockHeaders || OPTIONS.showIconOnLineNumbers) {
+      const repo = window.location.href.split("/")[4]
+
+      // class names end with a generated hash ("diffLineRow__K43czL"),
+      // so rely on roles, data attributes and class name prefixes only
+      const diffTables = document.querySelectorAll<HTMLTableElement>('table[aria-label^="Diff for: "]')
+
+      diffTables.forEach(tableElement => {
+        // the file header truncates long paths ("...e_number/country_picker/..."),
+        // while the aria-label of the diff table keeps the full path
+        const file = (tableElement.getAttribute("aria-label") ?? "")
+          .replace(/^Diff for: /, "")
+          .split("→") // when file was renamed
+          .pop()
+          ?.trim()
+
+        if (!file) return
+
+        // left side line numbers are the lines of the base file: they don't match the local file
+        const lineNumberCells = tableElement.querySelectorAll<HTMLTableCellElement>(
+          'td[data-diff-cell="line-number"][data-line-number]:not([data-diff-side="left"])',
+        )
+
+        if (OPTIONS.showIconOnFileBlockHeaders) {
+          const filePathSection = tableElement
+            .closest('[role="region"][id^="diff-"]')
+            ?.querySelector('[data-diff-header-wrapper] [class*="file-path-section"]')
+
+          const fileHeader = filePathSection?.parentElement
+
+          // the file path section hides its overflow: put the icon right after it, in the header
+          if (filePathSection && fileHeader && !fileHeader.querySelector(":scope > .open-in-ide-icon")) {
+            // first added line, or first line of the diff when only lines were deleted
+            const cells = Array.from(lineNumberCells)
+            const firstLineNumberCell =
+              cells.find(cell => cell.getAttribute("style")?.includes("addition")) ??
+              (cells.length > 0 ? cells[0] : undefined)
+
+            const editorIconElement = generateIconElement(
+              repo,
+              file,
+              firstLineNumberCell?.getAttribute("data-line-number"),
+            )
+            editorIconElement.classList.add("open-in-ide-icon-new-diff-header")
+
+            fileHeader.insertBefore(editorIconElement, filePathSection.nextSibling)
+            addedIconsCounter++
+          }
+        }
+
+        if (OPTIONS.showIconOnLineNumbers) {
+          lineNumberCells.forEach(lineNumberCell => {
+            // don't add a new icon if icon already exists
+            if (lineNumberCell.querySelector(":scope > .open-in-ide-icon")) return
+
+            const editorIconElement = generateIconElement(repo, file, lineNumberCell.getAttribute("data-line-number"))
+            editorIconElement.classList.add("open-in-ide-icon-new-diff-line-number")
+
+            // the line number cell selects the line on click: keep GitHub from handling the icon clicks
+            const stopPropagation = (e: Event) => e.stopPropagation()
+            editorIconElement.addEventListener("pointerdown", stopPropagation)
+            editorIconElement.addEventListener("mousedown", stopPropagation)
+            editorIconElement.addEventListener("click", stopPropagation)
+
+            lineNumberCell.classList.add("js-open-in-ide-icon-added")
+            lineNumberCell.appendChild(editorIconElement)
+            addedIconsCounter++
+          })
+        }
+      })
+    }
+
     debug(`Added ${addedIconsCounter} new editor icons`)
   }
 
@@ -242,13 +318,19 @@ const run = async () => {
   const observeChanges = () => {
     debug("Observing page changes")
 
-    const content = document.querySelector(".repository-content")
+    // the new pull request experience may render the diffs outside of .repository-content,
+    // and loads them progressively ("Load Diff"): observe the whole page in this case
+    const repositoryContent = document.querySelector(".repository-content")
+    const diffContent = document.querySelector('[data-testid="diff-content"]')
+    const content =
+      repositoryContent && !(diffContent && !repositoryContent.contains(diffContent))
+        ? repositoryContent
+        : document.body
 
-    if (content)
-      pageChangeObserver.observe(content, {
-        childList: true,
-        subtree: true,
-      })
+    pageChangeObserver.observe(content, {
+      childList: true,
+      subtree: true,
+    })
   }
 
   // inject CSS rules for GitHub elements
